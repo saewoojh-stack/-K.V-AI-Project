@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>신한투자증권 K.V AI Project</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  /* ── 기본 리셋 ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #1a1a1a; }
+
+  /* ── 레이아웃 ── */
+  .topbar { background: #fff; border-bottom: 1px solid #e5e5e5; padding: 14px 24px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 10; }
+  .logo-badge { background: #0046A6; color: #fff; font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 6px; }
+  .topbar-title { font-size: 15px; font-weight: 600; }
+  .topbar-sub { font-size: 12px; color: #888; margin-left: auto; }
+  .tabs { background: #fff; border-bottom: 1px solid #e5e5e5; display: flex; padding: 0 24px; overflow-x: auto; }
+  .tab { padding: 12px 16px; font-size: 13px; color: #888; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+  .tab:hover { color: #333; }
+  .tab.active { color: #0046A6; border-bottom-color: #0046A6; font-weight: 600; }
+  .content { padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .panel { display: none; } .panel.active { display: block; }
+
+  /* ── 공통 컴포넌트 ── */
+  .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .section-label { font-size: 13px; font-weight: 600; color: #555; }
+  .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 16px; }
+  textarea, input[type=text] { width: 100%; border: 1px solid #e0e0e0; border-radius: 8px; padding: 10px 12px; font-size: 13px; font-family: inherit; background: #fafafa; resize: none; outline: none; }
+  textarea:focus, input[type=text]:focus { border-color: #0046A6; background: #fff; }
+  .btn-primary { background: #0046A6; color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-size: 13px; font-weight: 600; cursor: pointer; width: 100%; margin-top: 12px; }
+  .btn-primary:hover { background: #003A8C; }
+  .btn-primary:disabled { background: #ccc; cursor: not-allowed; }
+  .btn-sm { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 6px 14px; font-size: 12px; cursor: pointer; color: #555; }
+  .btn-sm:hover { background: #f5f5f5; }
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px; margin: 2px 2px 0 0; }
+  .tag-blue { background: #E6F1FB; color: #0C447C; }
+  .tag-teal { background: #E1F5EE; color: #085041; }
+  .tag-coral { background: #FAECE7; color: #712B13; }
+  .tag-purple { background: #EEEDFE; color: #3C3489; }
+  .empty-state { text-align: center; padding: 48px; color: #aaa; font-size: 13px; line-height: 1.8; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-dots::after { content: ''; animation: dots 1.2s steps(4,end) infinite; }
+  @keyframes dots { 0%,100%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a1a1a; color: #fff; font-size: 13px; padding: 10px 20px; border-radius: 99px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 999; }
+  .toast.show { opacity: 1; }
+
+  /* ── 아카이브 ── */
+  .archive-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .archive-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 14px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+  .archive-card:hover { border-color: #0046A6; box-shadow: 0 2px 8px rgba(0,70,166,0.08); }
+  .archive-thumb { width: 100%; height: 80px; border-radius: 8px; margin-bottom: 10px; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+  .archive-card-title { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  .archive-card-meta { font-size: 11px; color: #999; }
+  .add-card { background: #fff; border: 1.5px dashed #ccc; border-radius: 12px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 160px; color: #aaa; font-size: 13px; }
+  .add-card:hover { border-color: #0046A6; color: #0046A6; }
+  .add-icon { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid #ccc; display: flex; align-items: center; justify-content: center; font-size: 20px; }
+
+  /* ── 아이디어 생성 ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 680px) { .two-col { grid-template-columns: 1fr; } }
+  .upload-zone { border: 1.5px dashed #ccc; border-radius: 8px; padding: 16px; text-align: center; color: #aaa; font-size: 12px; cursor: pointer; margin-top: 8px; }
+  .upload-zone:hover { border-color: #0046A6; color: #0046A6; }
+  .img-previews { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .img-preview-wrap { position: relative; width: 60px; height: 60px; }
+  .img-preview-wrap img { width: 60px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid #e0e0e0; }
+  .img-remove { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; background: #e24b4a; color: #fff; border-radius: 50%; font-size: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .idea-item { background: #f9f9f9; border-radius: 8px; padding: 12px 70px 12px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.6; position: relative; }
+  .idea-save-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: #fff; border: 1px solid #e0e0e0; border-radius: 6px; padding: 3px 10px; font-size: 11px; color: #555; cursor: pointer; }
+  .idea-save-btn:hover { background: #f0f0f0; }
+
+  /* ── 크리에이티브 생성 ── */
+  .subtabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .subtab { padding: 6px 16px; border-radius: 99px; font-size: 12px; font-weight: 500; border: 1px solid #e0e0e0; cursor: pointer; color: #666; background: #fff; }
+  .subtab.active { background: #0046A6; color: #fff; border-color: #0046A6; }
+  .creative-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 600px) { .creative-grid { grid-template-columns: 1fr; } }
+  .creative-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 14px; }
+  .creative-card-label { font-size: 11px; color: #999; font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .creative-card-body { font-size: 13px; line-height: 1.7; }
+
+  /* ── 레퍼런스 보관함 ── */
+  .ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+  .ref-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 12px; cursor: pointer; }
+  .ref-card:hover { border-color: #0046A6; }
+  .ref-thumb { width: 100%; height: 70px; border-radius: 8px; margin-bottom: 8px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .ref-card-title { font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+  .ref-card-note { font-size: 11px; color: #999; }
+
+  /* ── 저장된 아이디어 ── */
+  .saved-item { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+  .saved-item-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .saved-item-title { font-size: 13px; font-weight: 600; }
+  .saved-item-date { font-size: 11px; color: #aaa; }
+  .saved-item-body { font-size: 12px; color: #666; line-height: 1.6; }
+
+  /* ── 모달 ── */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 24px; }
+  .modal { background: #fff; border-radius: 16px; padding: 24px; width: 100%; max-width: 440px; }
+  .modal h3 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+  .modal label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; margin-top: 10px; }
+  .modal-btns { display: flex; gap: 8px; margin-top: 16px; }
+  .modal-btns .btn-primary { margin-top: 0; }
+  .btn-cancel { background: #f5f5f5; color: #333; border: none; border-radius: 8px; padding: 10px 20px; font-size: 13px; font-weight: 600; cursor: pointer; flex: 1; }
+  .btn-cancel:hover { background: #eee; }
+</style>
+</head>
+<body>
+
+<!-- 상단바 -->
+<div class="topbar">
+  <div class="logo-badge">신한투자증권</div>
+  <span class="topbar-title">K.V AI Project</span>
+  <span class="topbar-sub">크리에이티브 아카이브 & 아이디어 제너레이터</span>
+</div>
+
+<!-- 탭 -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('archive')">프로젝트 아카이브</div>
+  <div class="tab" onclick="switchTab('idea')">아이디어 생성</div>
+  <div class="tab" onclick="switchTab('creative')">크리에이티브 생성</div>
+  <div class="tab" onclick="switchTab('refvault')">레퍼런스 보관함</div>
+  <div class="tab" onclick="switchTab('saved')">저장된 아이디어</div>
+</div>
+
+<div class="content">
+
+  <!-- ① 프로젝트 아카이브 -->
+  <div class="panel active" id="panel-archive">
+    <div class="section-header">
+      <span class="section-label">완료된 프로젝트</span>
+      <button class="btn-sm" onclick="openModal('archive')">+ 프로젝트 추가</button>
+    </div>
+    <div class="archive-grid" id="archive-grid">
+      <div class="add-card" onclick="openModal('archive')">
+        <div class="add-icon">+</div>
+        <span>새 프로젝트 추가</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 아이디어 생성 -->
+  <div class="panel" id="panel-idea">
+    <div class="two-col">
+      <div>
+        <div class="card">
+          <div class="section-label" style="margin-bottom:10px">프로젝트 브리프</div>
+          <textarea id="brief-input" rows="4" placeholder="새 프로젝트의 목표, 타깃, 톤앤매너를 입력해주세요..."></textarea>
+          <div style="margin-top:10px">
+            <div class="section-label" style="margin-bottom:6px">키워드</div>
+            <input type="text" id="kw-input" placeholder="예: 젊은층, 신뢰감, 미래지향적">
+          </div>
+          <div class="upload-zone" onclick="document.getElementById('ref-file').click()">
+            레퍼런스 이미지 추가 (클릭 또는 드래그)
+            <input type="file" id="ref-file" accept="image/*" multiple style="display:none" onchange="handleImgs(event,'ref')">
+          </div>
+          <div class="img-previews" id="ref-previews"></div>
+          <button class="btn-primary" id="idea-btn" onclick="generateIdeas()">AI 아이디어 생성</button>
+        </div>
+      </div>
+      <div id="idea-result-area">
+        <div class="empty-state">브리프를 입력하고<br>아이디어를 생성해보세요</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 크리에이티브 생성 -->
+  <div class="panel" id="panel-creative">
+    <div class="subtabs">
+      <div class="subtab active" onclick="setSubtab('all',this)">통합 생성</div>
+      <div class="subtab" onclick="setSubtab('copy',this)">카피</div>
+      <div class="subtab" onclick="setSubtab('image',this)">이미지 컨셉</div>
+    </div>
+    <div class="card">
+      <div class="section-label" style="margin-bottom:10px">크리에이티브 방향성</div>
+      <textarea id="creative-input" rows="3" placeholder="원하는 크리에이티브의 방향성, 감성, 메시지를 입력해주세요..."></textarea>
+      <div class="upload-zone" onclick="document.getElementById('creative-file').click()">
+        레퍼런스 이미지 추가 (선택)
+        <input type="file" id="creative-file" accept="image/*" multiple style="display:none" onchange="handleImgs(event,'creative')">
+      </div>
+      <div class="img-previews" id="creative-previews"></div>
+      <button class="btn-primary" id="creative-btn" onclick="generateCreative()">생성하기</button>
+    </div>
+    <div id="creative-result-area"></div>
+  </div>
+
+  <!-- ④ 레퍼런스 보관함 -->
+  <div class="panel" id="panel-refvault">
+    <div class="section-header">
+      <span class="section-label">미래 프로젝트를 위한 레퍼런스</span>
+      <button class="btn-sm" onclick="openModal('ref')">+ 레퍼런스 추가</button>
+    </div>
+    <div class="ref-grid" id="ref-grid">
+      <div class="add-card" onclick="openModal('ref')">
+        <div class="add-icon">+</div>
+        <span>레퍼런스 추가</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 저장된 아이디어 -->
+  <div class="panel" id="panel-saved">
+    <div class="section-label" style="margin-bottom:12px">저장된 아이디어</div>
+    <div id="saved-list">
+      <div class="empty-state">아직 저장된 아이디어가 없어요.<br>아이디어 생성 후 저장해보세요.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 모달 -->
+<div class="modal-overlay" id="modal" style="display:none" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <h3 id="modal-title">프로젝트 추가</h3>
+    <div id="modal-body"></div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeModal()">취소</button>
+      <button class="btn-primary" style="margin-top:0;flex:1" onclick="submitModal()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 토스트 -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════
+// ❶ Supabase 설정 — 여기에 본인 값 입력
+// ══════════════════════════════════════
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Anthropic API Key
+const ANTHROPIC_KEY = 'YOUR_ANTHROPIC_API_KEY';
+
+// ══════════════════════════════════════
+// 탭 전환
+// ══════════════════════════════════════
+const tabIds = ['archive','idea','creative','refvault','saved'];
+function switchTab(t) {
+  tabIds.forEach(id => {
+    document.getElementById('panel-'+id).classList.toggle('active', id===t);
+  });
+  document.querySelectorAll('.tab').forEach((el,i) => el.classList.toggle('active', tabIds[i]===t));
+  if(t==='archive') loadArchive();
+  if(t==='refvault') loadRefs();
+  if(t==='saved') loadSaved();
+}
+
+// ══════════════════════════════════════
+// 이미지 업로드 핸들러
+// ══════════════════════════════════════
+let imgs = { ref: [], creative: [] };
+function handleImgs(e, key) {
+  Array.from(e.target.files).forEach(f => {
+    const r = new FileReader();
+    r.onload = ev => { imgs[key].push({ name: f.name, data: ev.target.result }); renderPreviews(key); };
+    r.readAsDataURL(f);
+  });
+}
+function renderPreviews(key) {
+  const c = document.getElementById(key+'-previews');
+  c.innerHTML = imgs[key].map((img,i) => `
+    <div class="img-preview-wrap">
+      <img src="${img.data}">
+      <div class="img-remove" onclick="removeImg('${key}',${i})">×</div>
+    </div>`).join('');
+}
+function removeImg(key, i) { imgs[key].splice(i,1); renderPreviews(key); }
+
+// ══════════════════════════════════════
+// 아카이브 CRUD
+// ══════════════════════════════════════
+async function loadArchive() {
+  const { data } = await sb.from('projects').select('*').order('created_at', { ascending: false });
+  const grid = document.getElementById('archive-grid');
+  const colors = ['#E6F1FB','#E1F5EE','#EEEDFE','#FAECE7'];
+  const icons = ['💼','📊','🎯','📱','🎨','📢','🖼️','✏️'];
+  const cards = (data||[]).map((p,i) => `
+    <div class="archive-card">
+      <div class="archive-thumb" style="background:${colors[i%colors.length]}">${icons[i%icons.length]}</div>
+      <div class="archive-card-title">${p.title}</div>
+      <div class="archive-card-meta">${p.date||''} · ${p.category||''}</div>
+      <div style="margin-top:6px">${(p.tags||'').split(',').map(t=>`<span class="tag tag-blue">${t.trim()}</span>`).join('')}</div>
+    </div>`).join('');
+  grid.innerHTML = cards + `<div class="add-card" onclick="openModal('archive')"><div class="add-icon">+</div><span>새 프로젝트 추가</span></div>`;
+}
+
+async function loadRefs() {
+  const { data } = await sb.from('references').select('*').order('created_at', { ascending: false });
+  const grid = document.getElementById('ref-grid');
+  const colors = ['#E6F1FB','#EEEDFE','#E1F5EE','#FAECE7'];
+  const icons = ['🌐','🎨','📸','🖼️','💡','🔖'];
+  const cards = (data||[]).map((r,i) => `
+    <div class="ref-card">
+      <div class="ref-thumb" style="background:${colors[i%colors.length]}">${icons[i%icons.length]}</div>
+      <div class="ref-card-title">${r.title}</div>
+      <div class="ref-card-note">${r.note||''}</div>
+      <div style="margin-top:5px">${(r.tags||'').split(',').map(t=>`<span class="tag tag-teal">${t.trim()}</span>`).join('')}</div>
+    </div>`).join('');
+  grid.innerHTML = cards + `<div class="add-card" onclick="openModal('ref')"><div class="add-icon">+</div><span>레퍼런스 추가</span></div>`;
+}
+
+async function loadSaved() {
+  const { data } = await sb.from('saved_ideas').select('*').order('created_at', { ascending: false });
+  const list = document.getElementById('saved-list');
+  if(!data||!data.length) { list.innerHTML = '<div class="empty-state">아직 저장된 아이디어가 없어요.</div>'; return; }
+  list.innerHTML = data.map(s => `
+    <div class="saved-item">
+      <div class="saved-item-header">
+        <span class="saved-item-title">${s.title}</span>
+        <span class="saved-item-date">${new Date(s.created_at).toLocaleDateString('ko-KR')}</span>
+      </div>
+      <div class="saved-item-body">${s.desc}</div>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════
+// 모달
+// ══════════════════════════════════════
+let modalMode = '';
+function openModal(mode) {
+  modalMode = mode;
+  document.getElementById('modal').style.display = 'flex';
+  if(mode==='archive') {
+    document.getElementById('modal-title').textContent = '프로젝트 추가';
+    document.getElementById('modal-body').innerHTML = `
+      <label>프로젝트명 *</label><input type="text" id="m-title" placeholder="예: ISA 캠페인">
+      <label>카테고리</label><input type="text" id="m-cat" placeholder="예: 광고, 브랜딩, UX/UI">
+      <label>날짜</label><input type="text" id="m-date" placeholder="예: 2025.04">
+      <label>태그 (쉼표로 구분)</label><input type="text" id="m-tags" placeholder="예: SNS, 디지털, MZ">
+      <label>메모</label><textarea id="m-memo" rows="2" placeholder="간단한 설명"></textarea>`;
+  } else {
+    document.getElementById('modal-title').textContent = '레퍼런스 추가';
+    document.getElementById('modal-body').innerHTML = `
+      <label>제목 *</label><input type="text" id="m-title" placeholder="예: 미니멀 금융 UI 트렌드">
+      <label>태그 (쉼표로 구분)</label><input type="text" id="m-tags" placeholder="예: UI, 트렌드">
+      <label>URL</label><input type="text" id="m-url" placeholder="https://...">
+      <label>메모</label><textarea id="m-memo" rows="2" placeholder="왜 저장하는지 간단히"></textarea>`;
+  }
+}
+function closeModal() { document.getElementById('modal').style.display = 'none'; }
+function closeModalOutside(e) { if(e.target.id==='modal') closeModal(); }
+
+async function submitModal() {
+  const title = document.getElementById('m-title').value.trim();
+  if(!title) { showToast('제목을 입력해주세요'); return; }
+  if(modalMode==='archive') {
+    await sb.from('projects').insert({ title, category: document.getElementById('m-cat').value, date: document.getElementById('m-date').value, tags: document.getElementById('m-tags').value, memo: document.getElementById('m-memo').value });
+    closeModal(); showToast('프로젝트가 추가됐어요!'); loadArchive();
+  } else {
+    await sb.from('references').insert({ title, tags: document.getElementById('m-tags').value, url: document.getElementById('m-url').value, note: document.getElementById('m-memo').value });
+    closeModal(); showToast('레퍼런스가 저장됐어요!'); loadRefs();
+  }
+}
+
+// ══════════════════════════════════════
+// 아이디어 생성 (AI)
+// ══════════════════════════════════════
+async function generateIdeas() {
+  const brief = document.getElementById('brief-input').value.trim();
+  if(!brief) { showToast('브리프를 입력해주세요'); return; }
+  const btn = document.getElementById('idea-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>생성 중<span class="loading-dots"></span>';
+  const area = document.getElementById('idea-result-area');
+  area.innerHTML = '';
+
+  const contentParts = [];
+  imgs.ref.forEach(img => {
+    const mtype = img.data.split(';')[0].split(':')[1];
+    contentParts.push({ type:'image', source:{ type:'base64', media_type:mtype, data:img.data.split(',')[1] } });
+  });
+  contentParts.push({ type:'text', text:`당신은 신한투자증권 크리에이티브 팀의 AI 브랜딩 전문가입니다.\n\n프로젝트 브리프: ${brief}\n키워드: ${document.getElementById('kw-input').value||'없음'}\n${imgs.ref.length?'\n위 레퍼런스 이미지의 스타일, 톤, 컬러를 분석하여 반영해주세요.':''}\n\n디자인/브랜딩 아이디어를 3가지 제안해주세요. JSON 배열로만 응답: [{"title":"...","desc":"..."}]` });
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version':'2023-06-01' },
+      body: JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:1000, messages:[{ role:'user', content:contentParts }] })
+    });
+    const data = await res.json();
+    const text = data.content.map(i=>i.text||'').join('');
+    const ideas = JSON.parse(text.replace(/```json|```/g,'').trim());
+    area.innerHTML = `<div class="card"><div class="section-label" style="margin-bottom:10px">AI 제안 아이디어</div>${
+      ideas.map(idea=>`<div class="idea-item"><strong>${idea.title}</strong><br><span style="color:#666">${idea.desc}</span>
+        <button class="idea-save-btn" onclick="saveIdea('${idea.title.replace(/'/g,"\\'")}','${idea.desc.replace(/'/g,"\\'")}')">저장</button></div>`).join('')}</div>`;
+  } catch(e) {
+    area.innerHTML = '<div class="empty-state">오류가 발생했어요. 다시 시도해주세요.</div>';
+  }
+  btn.disabled = false; btn.textContent = 'AI 아이디어 생성';
+}
+
+async function saveIdea(title, desc) {
+  await sb.from('saved_ideas').insert({ title, desc });
+  showToast('아이디어가 저장됐어요!');
+}
+
+// ══════════════════════════════════════
+// 크리에이티브 생성 (AI)
+// ══════════════════════════════════════
+let creativeMode = 'all';
+function setSubtab(mode, el) {
+  creativeMode = mode;
+  document.querySelectorAll('.subtab').forEach(e=>e.classList.remove('active'));
+  el.classList.add('active');
+}
+
+async function generateCreative() {
+  const dir = document.getElementById('creative-input').value.trim();
+  if(!dir) { showToast('방향성을 입력해주세요'); return; }
+  const btn = document.getElementById('creative-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>생성 중<span class="loading-dots"></span>';
+
+  const contentParts = [];
+  imgs.creative.forEach(img => {
+    const mtype = img.data.split(';')[0].split(':')[1];
+    contentParts.push({ type:'image', source:{ type:'base64', media_type:mtype, data:img.data.split(',')[1] } });
+  });
+
+  let prompt = `당신은 신한투자증권 크리에이티브 전문가입니다.\n방향성: ${dir}\n${imgs.creative.length?'위 레퍼런스 이미지를 참고해주세요.\n':''}`;
+  if(creativeMode==='all') prompt += 'JSON으로만 응답: {"copy":{"headline":"...","slogan":"...","body":"..."},"image":{"mood":"...","style":"...","composition":"...","colorTone":"..."}}';
+  else if(creativeMode==='copy') prompt += 'JSON으로만 응답: {"headline":"...","slogan":"...","body":"..."}';
+  else prompt += 'JSON으로만 응답: {"mood":"...","style":"...","composition":"...","colorTone":"..."}';
+  contentParts.push({ type:'text', text:prompt });
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version':'2023-06-01' },
+      body: JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:1000, messages:[{ role:'user', content:contentParts }] })
+    });
+    const data = await res.json();
+    const result = JSON.parse(data.content.map(i=>i.text||'').join('').replace(/```json|```/g,'').trim());
+    const area = document.getElementById('creative-result-area');
+
+    if(creativeMode==='all') {
+      area.innerHTML = `<div class="creative-grid">
+        <div class="creative-card"><div class="creative-card-label">헤드라인</div><div class="creative-card-body" style="font-size:15px;font-weight:600">${result.copy.headline}</div></div>
+        <div class="creative-card"><div class="creative-card-label">슬로건</div><div class="creative-card-body">${result.copy.slogan}</div></div>
+        <div class="creative-card" style="grid-column:1/-1"><div class="creative-card-label">바디카피</div><div class="creative-card-body">${result.copy.body}</div></div>
+        <div class="creative-card"><div class="creative-card-label">무드 & 스타일</div><div class="creative-card-body">${result.image.mood}<br><span style="color:#999">${result.image.style}</span></div></div>
+        <div class="creative-card"><div class="creative-card-label">구성 & 컬러</div><div class="creative-card-body">${result.image.composition}<br><span style="color:#999">${result.image.colorTone}</span></div></div>
+      </div>`;
+    } else if(creativeMode==='copy') {
+      area.innerHTML = `<div class="creative-grid">
+        <div class="creative-card"><div class="creative-card-label">헤드라인</div><div class="creative-card-body" style="font-size:15px;font-weight:600">${result.headline}</div></div>
+        <div class="creative-card"><div class="creative-card-label">슬로건</div><div class="creative-card-body">${result.slogan}</div></div>
+        <div class="creative-card" style="grid-column:1/-1"><div class="creative-card-label">바디카피</div><div class="creative-card-body">${result.body}</div></div>
+      </div>`;
+    } else {
+      area.innerHTML = `<div class="creative-grid">
+        <div class="creative-card"><div class="creative-card-label">무드</div><div class="creative-card-body">${result.mood}</div></div>
+        <div class="creative-card"><div class="creative-card-label">스타일</div><div class="creative-card-body">${result.style}</div></div>
+        <div class="creative-card"><div class="creative-card-label">구성</div><div class="creative-card-body">${result.composition}</div></div>
+        <div class="creative-card"><div class="creative-card-label">컬러 톤</div><div class="creative-card-body">${result.colorTone}</div></div>
+      </div>`;
+    }
+  } catch(e) {
+    document.getElementById('creative-result-area').innerHTML = '<div class="empty-state">오류가 발생했어요. 다시 시도해주세요.</div>';
+  }
+  btn.disabled = false; btn.textContent = '생성하기';
+}
+
+// ══════════════════════════════════════
+// 유틸
+// ══════════════════════════════════════
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2500);
+}
+
+// 초기 로드
+loadArchive();
+</script>
+</body>
+</html>
